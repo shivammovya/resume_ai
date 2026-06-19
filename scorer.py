@@ -34,7 +34,7 @@ def _normalize_score(data: dict[str, Any]) -> dict[str, Any]:
         + score["education_score"]
         + score["certification_score"]
     )
-    score["overall_score"] = clamp_int(data.get("overall_score", calculated_total), 0, 100)
+    score["overall_score"] = calculated_total
     return score
 
 

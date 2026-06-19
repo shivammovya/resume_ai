@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Resume AI - Manager Dashboard</title>
+    <title>Resume AI - ATS Dashboard</title>
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -11,7 +11,7 @@
         <div class="nav-brand">
             <span class="nav-icon">&#9883;</span>
             <h1>Resume AI</h1>
-            <span class="nav-subtitle">Manager Dashboard</span>
+            <span class="nav-subtitle">ATS Dashboard</span>
         </div>
         <div class="nav-stats" id="navStats">
             <div class="stat-chip">
@@ -35,17 +35,23 @@
 
     <div class="controls">
         <div class="search-bar">
-            <input type="text" id="searchInput" placeholder="Search by name, skill, or role..." />
+            <input type="text" id="searchInput" placeholder="Search by name, email, skill, or role..." />
         </div>
         <div class="filter-group">
             <select id="roleFilter">
                 <option value="">All Roles</option>
             </select>
             <select id="decisionFilter">
-                <option value="">All Decisions</option>
+                <option value="">All Status</option>
                 <option value="pending">Pending</option>
                 <option value="shortlisted">Shortlisted</option>
                 <option value="rejected">Rejected</option>
+            </select>
+            <select id="scoreFilter">
+                <option value="0">All Scores</option>
+                <option value="90">90+ Score</option>
+                <option value="85">85+ Score</option>
+                <option value="80">80+ Score</option>
             </select>
             <select id="sortFilter">
                 <option value="score_desc">Score: High to Low</option>
@@ -57,11 +63,40 @@
         </div>
     </div>
 
-    <main class="container" id="candidatesContainer">
+    <main class="container">
         <div class="loading" id="loading">
             <div class="spinner"></div>
             <p>Loading candidates...</p>
         </div>
+
+        <div class="table-wrap" id="tableWrap" style="display:none">
+            <table class="ats-table">
+                <thead>
+                    <tr>
+                        <th class="col-num">#</th>
+                        <th class="col-name sortable" data-sort="name">Candidate</th>
+                        <th class="col-role">Role</th>
+                        <th class="col-score sortable" data-sort="score">Score</th>
+                        <th class="col-skills">Skills</th>
+                        <th class="col-exp">Exp</th>
+                        <th class="col-edu">Edu</th>
+                        <th class="col-cert">Cert</th>
+                        <th class="col-projects">Projects</th>
+                        <th class="col-status">Status</th>
+                        <th class="col-actions">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="candidatesBody"></tbody>
+            </table>
+        </div>
+
+        <div class="empty-state" id="emptyState" style="display:none">
+            <div class="icon">&#128203;</div>
+            <h2>No Candidates Found</h2>
+            <p>No candidates match your current filters. Try adjusting your search or filters.</p>
+        </div>
+
+        <div class="pagination" id="pagination"></div>
     </main>
 
     <div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">

@@ -1,17 +1,26 @@
 const API_BASE = window.location.origin;
 
 let allCandidates = [];
+let filteredCandidates = [];
 let roles = {};
+let currentPage = 1;
+const PAGE_SIZE = 15;
 
 document.addEventListener("DOMContentLoaded", () => {
   loadRoles();
   loadCandidates();
 
-  document.getElementById("searchInput").addEventListener("input", applyFilters);
-  document.getElementById("roleFilter").addEventListener("change", applyFilters);
-  document.getElementById("decisionFilter").addEventListener("change", applyFilters);
+  document.getElementById("searchInput").addEventListener("input", resetAndFilter);
+  document.getElementById("roleFilter").addEventListener("change", resetAndFilter);
+  document.getElementById("decisionFilter").addEventListener("change", resetAndFilter);
+  document.getElementById("scoreFilter").addEventListener("change", resetAndFilter);
   document.getElementById("sortFilter").addEventListener("change", applyFilters);
 });
+
+function resetAndFilter() {
+  currentPage = 1;
+  applyFilters();
+}
 
 async function loadRoles() {
   try {
@@ -31,8 +40,10 @@ async function loadRoles() {
 }
 
 async function loadCandidates() {
-  const container = document.getElementById("candidatesContainer");
-  container.innerHTML = `<div class="loading"><div class="spinner"></div><p>Loading candidates...</p></div>`;
+  document.getElementById("loading").style.display = "flex";
+  document.getElementById("tableWrap").style.display = "none";
+  document.getElementById("emptyState").style.display = "none";
+  document.getElementById("pagination").innerHTML = "";
 
   try {
     const res = await fetch(`${API_BASE}/candidates`);
@@ -42,7 +53,9 @@ async function loadCandidates() {
     applyFilters();
   } catch (err) {
     console.error("Failed to load candidates:", err);
-    container.innerHTML = `<div class="empty-state"><div class="icon">&#9888;</div><h2>Failed to Load</h2><p>Could not connect to the server. Make sure the API is running.</p></div>`;
+    document.getElementById("loading").style.display = "none";
+    document.getElementById("emptyState").style.display = "block";
+    document.getElementById("emptyState").innerHTML = `<div class="icon">&#9888;</div><h2>Failed to Load</h2><p>Could not connect to the server. Make sure the API is running.</p>`;
   }
 }
 
@@ -57,14 +70,16 @@ function applyFilters() {
   const search = document.getElementById("searchInput").value.toLowerCase().trim();
   const roleFilter = document.getElementById("roleFilter").value;
   const decisionFilter = document.getElementById("decisionFilter").value;
+  const scoreFilter = parseInt(document.getElementById("scoreFilter").value) || 0;
   const sortFilter = document.getElementById("sortFilter").value;
 
-  let filtered = allCandidates.filter(c => {
+  filteredCandidates = allCandidates.filter(c => {
     if (roleFilter && c.role !== roleFilter) return false;
     if (decisionFilter) {
       const d = c.decision || "pending";
       if (d !== decisionFilter) return false;
     }
+    if (scoreFilter > 0 && (c.overall_score || 0) < scoreFilter) return false;
     if (search) {
       const name = (c.candidate?.name || "").toLowerCase();
       const email = (c.email || "").toLowerCase();
@@ -77,7 +92,7 @@ function applyFilters() {
     return true;
   });
 
-  filtered.sort((a, b) => {
+  filteredCandidates.sort((a, b) => {
     switch (sortFilter) {
       case "score_asc": return (a.overall_score || 0) - (b.overall_score || 0);
       case "name_asc": return (a.candidate?.name || "").localeCompare(b.candidate?.name || "");
@@ -86,88 +101,208 @@ function applyFilters() {
     }
   });
 
-  renderCandidates(filtered);
+  updateSortIndicators(sortFilter);
+  renderTable();
+  renderPagination();
 }
 
-function renderCandidates(candidates) {
-  const container = document.getElementById("candidatesContainer");
+function updateSortIndicators(sortFilter) {
+  document.querySelectorAll(".ats-table thead th.sortable").forEach(th => {
+    th.classList.remove("sort-asc", "sort-desc");
+  });
+  const nameHeader = document.querySelector('th[data-sort="name"]');
+  const scoreHeader = document.querySelector('th[data-sort="score"]');
+  if (sortFilter === "name_asc" && nameHeader) nameHeader.classList.add("sort-asc");
+  if (sortFilter === "name_desc" && nameHeader) nameHeader.classList.add("sort-desc");
+  if (sortFilter === "score_asc" && scoreHeader) scoreHeader.classList.add("sort-asc");
+  if (sortFilter === "score_desc" && scoreHeader) scoreHeader.classList.add("sort-desc");
+}
 
-  if (candidates.length === 0) {
-    container.innerHTML = `<div class="empty-state"><div class="icon">&#128203;</div><h2>No Candidates Found</h2><p>No candidates match your current filters. Try adjusting your search or filters.</p></div>`;
+document.addEventListener("click", (e) => {
+  const th = e.target.closest("th.sortable");
+  if (!th) return;
+  const sort = th.dataset.sort;
+  const select = document.getElementById("sortFilter");
+  if (sort === "score") {
+    select.value = select.value === "score_desc" ? "score_asc" : "score_desc";
+  } else if (sort === "name") {
+    select.value = select.value === "name_asc" ? "name_desc" : "name_asc";
+  }
+  applyFilters();
+});
+
+function renderTable() {
+  const loading = document.getElementById("loading");
+  const tableWrap = document.getElementById("tableWrap");
+  const emptyState = document.getElementById("emptyState");
+  const tbody = document.getElementById("candidatesBody");
+
+  loading.style.display = "none";
+
+  if (filteredCandidates.length === 0) {
+    tableWrap.style.display = "none";
+    emptyState.style.display = "block";
+    emptyState.innerHTML = `<div class="icon">&#128203;</div><h2>No Candidates Found</h2><p>No candidates match your current filters. Try adjusting your search or filters.</p>`;
     return;
   }
 
-  let html = `<div class="cards-grid">`;
-  for (const c of candidates) {
-    html += buildCard(c);
-  }
-  html += `</div>`;
-  container.innerHTML = html;
+  emptyState.style.display = "none";
+  tableWrap.style.display = "block";
+
+  const totalPages = Math.ceil(filteredCandidates.length / PAGE_SIZE);
+  if (currentPage > totalPages) currentPage = totalPages;
+  const start = (currentPage - 1) * PAGE_SIZE;
+  const pageItems = filteredCandidates.slice(start, start + PAGE_SIZE);
+
+  let html = "";
+  pageItems.forEach((c, i) => {
+    html += buildRow(c, start + i + 1);
+  });
+
+  tbody.innerHTML = html;
 }
 
-function buildCard(c) {
+function buildRow(c, rowNum) {
   const name = c.candidate?.name || "Unknown";
   const email = c.email || c.candidate?.email || "";
   const role = roles[c.role]?.title || c.role || "Unknown Role";
   const score = c.overall_score || 0;
   const decision = c.decision || "pending";
-
-  const scoreClass = score >= 70 ? "score-high" : score >= 40 ? "score-mid" : "score-low";
-
-  const skills = (c.parsed_resume?.skills || []).slice(0, 6);
-  const missingSkills = (c.missing_skills || []).slice(0, 3);
-
-  const decisionBadge = `<span class="decision-badge decision-${decision}">${decision}</span>`;
-
+  const scoreClass = score >= 85 ? "score-high" : score >= 80 ? "score-mid" : "score-low";
   const isPending = decision === "pending";
+  const projects = c.parsed_resume?.projects || [];
+  const projectCount = projects.length;
+  const detailRowId = `detail-${c.id}`;
+  const totalCols = 11;
+
+  let detailHtml = "";
+  if (projectCount > 0) {
+    let projCards = "";
+    for (const proj of projects) {
+      if (typeof proj === "string") {
+        projCards += `<div class="detail-project-card"><h4>${escapeHtml(proj)}</h4></div>`;
+      } else {
+        const techs = proj.technologies || [];
+        projCards += `
+          <div class="detail-project-card">
+            <h4>${escapeHtml(proj.name || "Untitled Project")}</h4>
+            ${proj.description ? `<p class="detail-project-desc">${escapeHtml(proj.description)}</p>` : ""}
+            ${techs.length ? `<div class="detail-project-techs">${techs.map(t => `<span class="project-tech-tag">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
+          </div>
+        `;
+      }
+    }
+    detailHtml = `
+      <tr class="detail-row" id="${detailRowId}" style="display:none">
+        <td colspan="${totalCols}">
+          <div class="detail-dropdown">
+            <div class="detail-dropdown-header">Projects (${projectCount})</div>
+            <div class="detail-projects-grid">${projCards}</div>
+          </div>
+        </td>
+      </tr>
+    `;
+  }
 
   return `
-    <div class="card">
-      <div class="card-header">
-        <div class="candidate-info">
-          <div class="candidate-name">${escapeHtml(name)}</div>
-          <div class="candidate-role">${escapeHtml(role)}</div>
-          <div class="candidate-email">${escapeHtml(email)}</div>
+    <tr class="${projectCount > 0 ? "has-detail" : ""}">
+      <td class="col-num">${rowNum}</td>
+      <td class="col-name">
+        <div class="candidate-cell">
+          <span class="candidate-name">${escapeHtml(name)}</span>
+          <span class="candidate-email">${escapeHtml(email)}</span>
         </div>
-        <div class="score-circle ${scoreClass}" style="--score-pct: ${score}">
-          ${score}
+      </td>
+      <td class="col-role"><span class="role-tag">${escapeHtml(role)}</span></td>
+      <td class="col-score">
+        <span class="score-badge ${scoreClass}">${score}</span>
+      </td>
+      <td class="col-skills sub-score">${c.skills_score || 0}<span style="color:var(--text-muted);font-weight:400">/35</span></td>
+      <td class="col-exp sub-score">${c.experience_score || 0}<span style="color:var(--text-muted);font-weight:400">/25</span></td>
+      <td class="col-edu sub-score">${c.education_score || 0}<span style="color:var(--text-muted);font-weight:400">/25</span></td>
+      <td class="col-cert sub-score">${c.certification_score || 0}<span style="color:var(--text-muted);font-weight:400">/15</span></td>
+      <td class="col-projects">
+        ${projectCount > 0 ? `
+          <button class="btn-expand" onclick="toggleDetail('${detailRowId}', this)" title="Show projects">
+            <span class="expand-count">${projectCount}</span>
+            <span class="expand-arrow">&#9662;</span>
+          </button>
+        ` : `<span class="no-projects">0</span>`}
+      </td>
+      <td class="col-status">
+        <span class="decision-badge decision-${decision}">${decision}</span>
+      </td>
+      <td class="col-actions">
+        <div class="action-group">
+          <button class="btn btn-view" onclick="viewCandidate('${c.id}')">View</button>
+          ${isPending ? `
+            <button class="btn btn-shortlist" onclick="shortlistCandidate('${c.id}', event)">Shortlist</button>
+            <button class="btn btn-reject" onclick="rejectCandidate('${c.id}', event)">Reject</button>
+          ` : ""}
         </div>
-      </div>
-      <div class="card-body">
-        <div class="score-breakdown">
-          <div class="score-item">
-            <span class="score-item-label">Skills</span>
-            <span class="score-item-value">${c.skills_score || 0}/35</span>
-          </div>
-          <div class="score-item">
-            <span class="score-item-label">Experience</span>
-            <span class="score-item-value">${c.experience_score || 0}/25</span>
-          </div>
-          <div class="score-item">
-            <span class="score-item-label">Education</span>
-            <span class="score-item-value">${c.education_score || 0}/25</span>
-          </div>
-          <div class="score-item">
-            <span class="score-item-label">Certifications</span>
-            <span class="score-item-value">${c.certification_score || 0}/15</span>
-          </div>
-        </div>
-        <div class="skills-row">
-          ${skills.map(s => `<span class="skill-tag">${escapeHtml(s)}</span>`).join("")}
-          ${missingSkills.map(s => `<span class="skill-tag missing">${escapeHtml(s)}</span>`).join("")}
-        </div>
-      </div>
-      <div class="card-footer">
-        ${decisionBadge}
-        <span class="spacer"></span>
-        <button class="btn btn-view" onclick="viewCandidate('${c.id}')">View</button>
-        ${isPending ? `
-          <button class="btn btn-shortlist" onclick="shortlistCandidate('${c.id}', event)">Shortlist</button>
-          <button class="btn btn-reject" onclick="rejectCandidate('${c.id}', event)">Reject</button>
-        ` : ""}
-      </div>
-    </div>
+      </td>
+    </tr>
+    ${detailHtml}
   `;
+}
+
+function toggleDetail(rowId, btn) {
+  const row = document.getElementById(rowId);
+  if (!row) return;
+  const isOpen = row.style.display !== "none";
+  row.style.display = isOpen ? "none" : "table-row";
+  btn.classList.toggle("expanded", !isOpen);
+}
+
+function renderPagination() {
+  const container = document.getElementById("pagination");
+  const total = filteredCandidates.length;
+  const totalPages = Math.ceil(total / PAGE_SIZE);
+
+  if (totalPages <= 1) {
+    container.innerHTML = total > 0 ? `<span class="page-info">Showing ${total} candidate${total !== 1 ? "s" : ""}</span>` : "";
+    return;
+  }
+
+  const start = (currentPage - 1) * PAGE_SIZE + 1;
+  const end = Math.min(currentPage * PAGE_SIZE, total);
+
+  let html = `<span class="page-info">${start}-${end} of ${total}</span>`;
+  html += `<button ${currentPage === 1 ? "disabled" : ""} onclick="goToPage(${currentPage - 1})">&#8249; Prev</button>`;
+
+  const maxButtons = 7;
+  let startPage = Math.max(1, currentPage - Math.floor(maxButtons / 2));
+  let endPage = Math.min(totalPages, startPage + maxButtons - 1);
+  if (endPage - startPage < maxButtons - 1) {
+    startPage = Math.max(1, endPage - maxButtons + 1);
+  }
+
+  if (startPage > 1) {
+    html += `<button onclick="goToPage(1)">1</button>`;
+    if (startPage > 2) html += `<button disabled>...</button>`;
+  }
+
+  for (let p = startPage; p <= endPage; p++) {
+    html += `<button class="${p === currentPage ? "active" : ""}" onclick="goToPage(${p})">${p}</button>`;
+  }
+
+  if (endPage < totalPages) {
+    if (endPage < totalPages - 1) html += `<button disabled>...</button>`;
+    html += `<button onclick="goToPage(${totalPages})">${totalPages}</button>`;
+  }
+
+  html += `<button ${currentPage === totalPages ? "disabled" : ""} onclick="goToPage(${currentPage + 1})">Next &#8250;</button>`;
+
+  container.innerHTML = html;
+}
+
+function goToPage(page) {
+  const totalPages = Math.ceil(filteredCandidates.length / PAGE_SIZE);
+  if (page < 1 || page > totalPages) return;
+  currentPage = page;
+  renderTable();
+  renderPagination();
+  document.querySelector(".table-wrap")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 async function viewCandidate(id) {
@@ -181,7 +316,7 @@ async function viewCandidate(id) {
   const role = roles[c.role]?.title || c.role || "Unknown Role";
   const score = c.overall_score || 0;
   const decision = c.decision || "pending";
-  const scoreClass = score >= 70 ? "score-high" : score >= 40 ? "score-mid" : "score-low";
+  const scoreClass = score >= 85 ? "score-high" : score >= 80 ? "score-mid" : "score-low";
   const isPending = decision === "pending";
 
   let html = `
@@ -191,9 +326,7 @@ async function viewCandidate(id) {
         <div class="candidate-role">${escapeHtml(role)}</div>
         <div class="candidate-email">${escapeHtml(email)}${phone ? " | " + escapeHtml(phone) : ""}</div>
       </div>
-      <div class="score-circle ${scoreClass}" style="--score-pct: ${score}; width:70px; height:70px; font-size:24px;">
-        ${score}
-      </div>
+      <span class="score-badge ${scoreClass}" style="width:56px;height:56px;font-size:20px;">${score}</span>
     </div>
 
     <div class="modal-section">
@@ -316,12 +449,12 @@ async function viewCandidate(id) {
 
   const certifications = parsed.certifications || [];
   if (certifications.length) {
-    html += `<div class="modal-section"><h3>Certifications</h3><div class="cert-list">${certifications.map(c => `<span class="cert-tag">${escapeHtml(c)}</span>`).join("")}</div></div>`;
+    html += `<div class="modal-section"><h3>Certifications</h3><div class="cert-list">${certifications.map(ct => `<span class="cert-tag">${escapeHtml(ct)}</span>`).join("")}</div></div>`;
   }
 
   html += `
     <div class="modal-actions">
-      <span class="decision-badge decision-${decision}" style="margin-right:auto">${decision.toUpperCase()}</span>
+      <span class="decision-badge decision-${decision}">${decision.toUpperCase()}</span>
       ${isPending ? `
         <button class="btn btn-shortlist" onclick="shortlistCandidate('${c.id}', event)">Shortlist</button>
         <button class="btn btn-reject" onclick="rejectCandidate('${c.id}', event)">Reject</button>
