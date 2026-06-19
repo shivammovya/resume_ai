@@ -94,10 +94,12 @@ function applyFilters() {
 
   filteredCandidates.sort((a, b) => {
     switch (sortFilter) {
+      case "oldest": return new Date(a.timestamp || 0) - new Date(b.timestamp || 0);
+      case "score_desc": return (b.overall_score || 0) - (a.overall_score || 0);
       case "score_asc": return (a.overall_score || 0) - (b.overall_score || 0);
       case "name_asc": return (a.candidate?.name || "").localeCompare(b.candidate?.name || "");
       case "name_desc": return (b.candidate?.name || "").localeCompare(a.candidate?.name || "");
-      default: return (b.overall_score || 0) - (a.overall_score || 0);
+      default: return new Date(b.timestamp || 0) - new Date(a.timestamp || 0);
     }
   });
 
