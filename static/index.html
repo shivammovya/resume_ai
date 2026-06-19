@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resume AI - Manager Dashboard</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">
+            <span class="nav-icon">&#9883;</span>
+            <h1>Resume AI</h1>
+            <span class="nav-subtitle">Manager Dashboard</span>
+        </div>
+        <div class="nav-stats" id="navStats">
+            <div class="stat-chip">
+                <span class="stat-label">Total</span>
+                <span class="stat-value" id="statTotal">0</span>
+            </div>
+            <div class="stat-chip stat-shortlisted">
+                <span class="stat-label">Shortlisted</span>
+                <span class="stat-value" id="statShortlisted">0</span>
+            </div>
+            <div class="stat-chip stat-rejected">
+                <span class="stat-label">Rejected</span>
+                <span class="stat-value" id="statRejected">0</span>
+            </div>
+            <div class="stat-chip stat-pending">
+                <span class="stat-label">Pending</span>
+                <span class="stat-value" id="statPending">0</span>
+            </div>
+        </div>
+    </nav>
+
+    <div class="controls">
+        <div class="search-bar">
+            <input type="text" id="searchInput" placeholder="Search by name, skill, or role..." />
+        </div>
+        <div class="filter-group">
+            <select id="roleFilter">
+                <option value="">All Roles</option>
+            </select>
+            <select id="decisionFilter">
+                <option value="">All Decisions</option>
+                <option value="pending">Pending</option>
+                <option value="shortlisted">Shortlisted</option>
+                <option value="rejected">Rejected</option>
+            </select>
+            <select id="sortFilter">
+                <option value="score_desc">Score: High to Low</option>
+                <option value="score_asc">Score: Low to High</option>
+                <option value="name_asc">Name: A to Z</option>
+                <option value="name_desc">Name: Z to A</option>
+            </select>
+            <button class="btn btn-refresh" onclick="loadCandidates()">&#x21bb; Refresh</button>
+        </div>
+    </div>
+
+    <main class="container" id="candidatesContainer">
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p>Loading candidates...</p>
+        </div>
+    </main>
+
+    <div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
+        <div class="modal" id="candidateModal">
+            <button class="modal-close" onclick="closeModal()">&times;</button>
+            <div id="modalContent"></div>
+        </div>
+    </div>
+
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script src="/static/script.js"></script>
+</body>
+</html>
